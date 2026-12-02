@@ -73,6 +73,12 @@
   .hero .lbl { font-size: 14px; opacity: .85; display: flex; justify-content: space-between; }
   .hero .v { font-size: 40px; font-weight: 700; letter-spacing: -1px; margin: 2px 0 2px; }
   .hero .sub { font-size: 13.5px; opacity: .85; }
+  .heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .heroes .hero { padding: 16px 14px 14px; border-radius: 20px; min-width: 0; }
+  .heroes .hero .lbl { font-size: 13px; line-height: 1.25; }
+  .heroes .hero .v { font-size: 27px; letter-spacing: -.6px; margin: 4px 0 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .heroes .hero .sub { font-size: 12.5px; }
+  .hero.es { background: linear-gradient(135deg, #1E7A5A, #2FA37A); box-shadow: 0 8px 24px rgba(30,122,90,.22); }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
   .stat { background: var(--panel); border-radius: 16px; padding: 12px 12px 11px; text-align: left; box-shadow: var(--sombra); min-width: 0; }
   .stat .v { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
@@ -188,11 +194,18 @@
   </div>
 
   <div id="contenido" hidden>
-    <button class="hero" data-m="llegar">
-      <div class="lbl"><span>Por recibir de MetLife</span><span>Ver ›</span></div>
-      <div class="v num" id="h-v">$0</div>
-      <div class="sub" id="h-s"></div>
-    </button>
+    <div class="heroes">
+      <button class="hero es" data-m="llegar-es">
+        <div class="lbl"><span>Por recibir de Esencial</span><span>›</span></div>
+        <div class="v num" id="he-v">$0</div>
+        <div class="sub" id="he-s"></div>
+      </button>
+      <button class="hero" data-m="llegar">
+        <div class="lbl"><span>Por recibir de MetLife</span><span>›</span></div>
+        <div class="v num" id="h-v">$0</div>
+        <div class="sub" id="h-s"></div>
+      </button>
+    </div>
     <div class="stats">
       <button class="stat" data-m="toca" id="st-toca"><div class="v num" id="s-toca">0</div><div class="lbl">Te toca</div></button>
       <button class="stat" data-m="esencial"><div class="v num" id="s-es">0</div><div class="lbl">En Esencial</div></button>
@@ -288,7 +301,7 @@
   const ENVIABLES = ['Por ingresar a Esencial', 'Rechazada Esencial', 'Lista para MetLife'];
   const QUE_HACER = {
     'Por ingresar a Esencial': 'Ingresar a Esencial', 'Rechazada Esencial': 'Reingresar a Esencial',
-    'Lista para MetLife': 'Preparar para MetLife', 'Revisar': 'Revisar datos'
+    'Lista para MetLife': 'Declarar en MetLife', 'Revisar': 'Revisar datos'
   };
 
   // ---------- Seguimiento: el estado de cada pedido, en palabras simples ----------
@@ -347,16 +360,26 @@
     const porLlegar = B.filter(b => b.etapa === 'Esperando MetLife' || b.etapa === 'Lista para MetLife');
     const accion = B.filter(b => ENVIABLES.indexOf(b.etapa) >= 0 || b.etapa === 'Revisar');
     const enEsencial = B.filter(b => b.etapa === 'Esperando Esencial');
+    // Esencial: lo que falta que pague por las boletas ingresadas o por ingresar. El monto exacto
+    // se sabe cuando llega la liquidación; mientras, se estima con lo que Esencial pagó antes (monto − saldo).
+    const porEsencial = B.filter(b => b.etapa === 'Esperando Esencial' || b.etapa === 'Por ingresar a Esencial');
+    const previas = B.filter(b => Number(b.monto) > 0 && b.saldo !== '' && b.saldo != null && Number(b.saldo) >= 0 && Number(b.saldo) <= Number(b.monto) && ['Lista para MetLife', 'Esperando MetLife', 'Terminada', 'Rechazada MetLife'].indexOf(b.etapa) >= 0);
+    const sumM = previas.reduce((s, b) => s + Number(b.monto), 0);
+    const pctEs = sumM ? previas.reduce((s, b) => s + Number(b.monto) - Number(b.saldo), 0) / sumM : 0;
+    const valEs = b => Math.round((Number(b.monto) || 0) * pctEs);
     const terminadas = B.filter(b => b.etapa === 'Terminada');
     const rechazadas = B.filter(b => /Rechazada/.test(b.etapa));
     const cobrado = terminadas.reduce((s, b) => s + (b.aprobado || 0), 0);
     const sinMonto = terminadas.filter(b => !b.aprobado).length;
     grupos = {
+      'llegar-es': { t: 'Por recibir de Esencial', s: 'Ingresadas a Esencial (esperando respuesta) o por ingresar. ' + (pctEs ? 'Esencial te ha pagado en promedio el ' + Math.round(pctEs * 100) + '% de cada boleta, así que el monto es un estimado.' : 'El monto exacto se sabe cuando llega la liquidación.'), L: porEsencial, val: valEs },
       llegar: { t: 'Por recibir de MetLife', s: 'Declaradas o listas para declarar. MetLife suele pagar el 50% del saldo, así que el monto es un estimado.', L: porLlegar, val: b => (b.saldo || 0) / 2 },
       toca: { t: 'Te toca', s: 'Trámites que necesitan que hagas algo.', L: accion, modo: 'toca' },
       esencial: { t: 'En Esencial', s: 'Ingresadas a Esencial, esperando su respuesta. Se actualizan solas cuando llega el correo.', L: enEsencial },
       cobrado: { t: 'Cobrado a MetLife', s: terminadas.length + ' terminadas' + (sinMonto ? ', ' + sinMonto + ' sin monto registrado' : '') + '.', L: terminadas, val: b => b.aprobado || 0 }
     };
+    $('he-v').textContent = pesos(porEsencial.reduce((s, b) => s + valEs(b), 0));
+    $('he-s').textContent = porEsencial.length + (porEsencial.length === 1 ? ' boleta' : ' boletas') + ' · estimado';
     $('h-v').textContent = pesos(porLlegar.reduce((s, b) => s + (b.saldo || 0) / 2, 0));
     $('h-s').textContent = porLlegar.length + (porLlegar.length === 1 ? ' boleta' : ' boletas') + ' · estimado';
     $('s-toca').textContent = accion.length; $('st-toca').classList.toggle('alerta', accion.length > 0);
@@ -441,17 +464,15 @@
                     ['Saldo para MetLife', b.saldo ? pesos(b.saldo) : '—'], ['Pagado por MetLife', b.aprobado ? pesos(b.aprobado) : '—'], ['Estado', b.etapa]];
     let boton = '';
     const esEsencial = b.etapa === 'Por ingresar a Esencial' || b.etapa === 'Rechazada Esencial';
-    if (ENVIABLES.indexOf(b.etapa) >= 0) boton = enCola ? '<button class="btn" disabled>' + (b.etapa === 'Lista para MetLife' ? 'Preparando los archivos… (hasta 5 min)' :
-        ult && ult.accion === 'Ya ingresé a Esencial' ? 'Anotando el N° de Esencial… (hasta 5 min)' : 'En espera: se atiende en hasta 5 min') + '</button>'
-      : '<button class="btn" data-enviar="' + esc(b.id) + '">' + esc(QUE_HACER[b.etapa]) + '</button>';
-    if (esEsencial && !enCola && ult && ult.accion === 'Ingresar a Esencial' && ult.estado === 'Te toca a ti') boton = kitEsencial(b);
-    else if (SIGUE[b.etapa]) boton = '<div class="nota"><b>Qué sigue</b>' + esc(SIGUE[b.etapa]) + '</div>' + boton;
+    if (esEsencial) boton = ult && ult.accion === 'Ya ingresé a Esencial' && ult.estado === 'Pendiente'
+      ? '<button class="btn" disabled>Anotando el N° de Esencial… (hasta 5 min)</button>' : kitEsencial(b);
+    else if (SIGUE[b.etapa]) boton = '<div class="nota"><b>Qué sigue</b>' + esc(SIGUE[b.etapa]) + '</div>';
     const seg = hist.length ? '<div class="kit-t">Seguimiento</div><div class="grupo">' + hist.slice(0, 5).map(c =>
       '<div class="fila"><div class="c"><div class="q">' + esc(accionTxt(c.accion)) + '</div><div class="d" style="white-space:normal">' + esc(fecha(c.fecha)) +
       (resultadoTxt(c) ? ' · ' + esc(resultadoTxt(c)) : '') + '</div></div><div class="r">' + chip(c.estado) + '</div></div>').join('') + '</div>' : '';
     if (b.etapa === 'Lista para MetLife') {
       const kit = datos.cola.filter(c => c.id === b.id && c.accion === 'Declarar a MetLife' && c.estado === 'Listo para ti').pop();
-      if (kit) boton = kitMetlife(b, kit);
+      boton = kitMetlife(b, kit);
     }
     abrirHoja(cab(b.prestador) + '<div class="intro">' + esc(b.id) + '</div>' +
       (b.nota ? '<div class="nota"><b>Nota</b>' + esc(b.nota) + '</div>' : '') +
@@ -465,19 +486,26 @@
   function kitEsencial(b) {
     const nota = b.nota || '';
     const docs = ['Boleta N° ' + b.numero].concat(/informe/i.test(nota) ? ['Informe médico'] : []).concat(/orden/i.test(nota) ? ['Orden médica'] : []);
-    return '<div class="kit-t">Lo que falta: ingrésala tú en Esencial</div>' +
+    return '<div class="kit-t">' + (b.etapa === 'Rechazada Esencial' ? 'Reingrésala en Esencial' : 'Ingrésala en Esencial') + '</div>' +
       '<div class="form">' +
         '<div class="dato"><span>1. Entra</span><span>Sucursal virtual › solicitar reembolso</span></div>' +
         '<div class="dato"><span>2. Adjunta</span><span>' + docs.map(esc).join('<br>') + '</span></div>' +
         '<div class="dato"><span>Dónde están</span><span>Drive › PSI › ' + esc(b.prestador) + '</span></div>' +
         '<div class="dato"><span>3. Listo</span><span>No tienes que avisar nada aquí</span></div>' +
       '</div>' +
-      '<a class="btn" href="' + esc(fuera('https://sucursalvirtual.somosesencial.cl/')) + '" target="_blank" rel="noopener">Abrir Esencial en Chrome</a>' +
+      '<a class="btn" href="' + esc(fuera('https://sucursalvirtual.somosesencial.cl/')) + '" target="_blank" rel="noopener"' + registrar(b, 'Ingresar a Esencial') + '>Ingresar en Esencial</a>' +
       '<div class="intro" style="margin-top:12px">Cuando Esencial te mande el correo "Recibimos tu solicitud de reembolso", la app lo une sola a esta boleta (en unos minutos) y después reconoce sola la respuesta.</div>' +
       '<details class="respaldo"><summary>¿Pasó más de un día y sigue aquí?</summary>' +
         '<div class="intro">Anota el N° de solicitud que te dio Esencial y la app la sigue con ese número.</div>' +
         '<div class="form"><label><input type="text" id="folio" inputmode="numeric" autocomplete="off" placeholder="N° de solicitud de Esencial"></label></div>' +
         '<button class="btn sec" data-ingresado="' + esc(b.id) + '">Anotar N°</button></details>';
+  }
+
+  // El botón abre el sitio de inmediato. Por detrás (sin esperar) anota el pedido en la Cola, solo la
+  // primera vez: así el sistema puede unir solo el correo "Recibimos tu solicitud" a esta boleta.
+  function registrar(b, accion) {
+    const ya = pedidos(b.id).some(c => c.accion === accion && ['Pendiente', 'Te toca a ti', 'Listo para ti'].indexOf(c.estado) >= 0);
+    return ya ? '' : ' data-registrar="' + esc(b.id) + '"';
   }
 
   // En la app instalada del iPhone, un enlace normal se abre en un navegador interno que se
@@ -490,7 +518,7 @@
 
   // MetLife no deja entrar robots: la app te deja todo listo para declararla en 1 minuto.
   function kitMetlife(b, kit) {
-    const r = kit.resultado || '';
+    const r = (kit && kit.resultado) || '';
     const carpeta = (r.match(/https:\/\/drive\.google\.com\/\S+/) || [''])[0].replace(/[.)]+$/, '');
     const base = (r.split(' · ')[1] || '').trim();
     const archivos = base ? [base + '.pdf', base + '_liq.pdf'] : ['Boleta N° ' + b.numero, 'Liquidación de Esencial (termina en _liq)'];
@@ -503,7 +531,7 @@
       '<div class="kit-t">2. Documentos: elígelos en Drive › PSI › ' + esc(b.prestador) + '</div>' +
       '<div class="form">' + archivos.map((a, i) =>
         '<div class="dato"><span>' + (i ? 'Bono o Reembolso' : 'Boleta o Factura') + '</span><span>' + esc(a) + '</span></div>').join('') + '</div>' +
-      '<a class="btn" href="' + esc(fuera('https://portaldeclientes.metlife.cl/PIP/new-home')) + '" target="_blank" rel="noopener">Abrir MetLife en Chrome</a>' +
+      '<a class="btn" href="' + esc(fuera('https://portaldeclientes.metlife.cl/PIP/new-home')) + '" target="_blank" rel="noopener"' + registrar(b, 'Declarar a MetLife') + '>Declarar en MetLife</a>' +
       (carpeta ? '<a class="btn sec" href="' + esc(fuera(carpeta)) + '" target="_blank" rel="noopener">Ver carpeta de ' + esc(b.prestador) + '</a>' : '') +
       '<div class="intro" style="margin-top:12px">MetLife se abre aparte, en Chrome. Para volver a copiar un dato, cambia a esta app (desliza desde abajo) y vuelve a Chrome: no pierdes lo que llevas.</div>' +
       '<div class="intro" style="margin-top:12px">Cuando MetLife te mande el correo "Recibimos tu solicitud", la app la marca sola.</div>';
@@ -573,18 +601,18 @@
       return;
     }
     if (t.closest('[data-cerrar]')) { cerrarHoja(); return; }
+    const rg = t.closest('[data-registrar]');
+    if (rg) {
+      // No se frena el enlace: el sitio se abre igual. keepalive deja terminar el envío aunque el iPhone cambie a Chrome.
+      const id = rg.dataset.registrar; rg.removeAttribute('data-registrar');
+      try { const p = partes(); fetch(p.base, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'enviar', id, k: p.k }) })
+        .then(() => setTimeout(() => cargar(true), 1500)).catch(() => {}); } catch (x) {}
+      return;
+    }
     const m = t.closest('[data-m]'); if (m) { hojaGrupo(m.dataset.m); return; }
     const bo = t.closest('[data-b]'); if (bo) { hojaBoleta(bo.dataset.b); return; }
     const f = t.closest('[data-f]'); if (f) { filtro = f.dataset.f; verTodas = false; pintar(new Date().toISOString()); return; }
     if (t.closest('[data-vertodas]')) { verTodas = true; pintar(new Date().toISOString()); return; }
-    const e = t.closest('[data-enviar]');
-    if (e) {
-      e.disabled = true; e.textContent = 'Enviando…';
-      const id = e.dataset.enviar;
-      try { const j = await post({ accion: 'enviar', id }); aviso(j.mensaje, 'ok'); await cargar(true); hojaBoleta(id); }
-      catch (x) { aviso(x.message, 'error'); e.disabled = false; }
-      return;
-    }
     const ing = t.closest('[data-ingresado]');
     if (ing) {
       const folio = ($('folio') ? $('folio').value : '').replace(/\D/g, '');
